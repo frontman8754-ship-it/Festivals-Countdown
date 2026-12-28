@@ -1,0 +1,229 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Occasion Countdown</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--text:#1d1b26;--mute:#6b6778;--accent:#b4400e;--line:#e5e1d8}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14131b;--card:#1f1e29;--text:#f2f0f7;--mute:#a5a1b5;--accent:#ffab5e;--line:#33313f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14131b;--card:#1f1e29;--text:#f2f0f7;--mute:#a5a1b5;--accent:#ffab5e;--line:#33313f;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;padding:20px 16px;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif}
+main{max-width:900px;margin:auto}
+h1{margin:0 0 4px}
+p{color:var(--mute);margin:4px 0 14px;font-size:14px}
+input,select,button{font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.row input{flex:1;min-width:140px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card:first-child{border:2px solid var(--accent)}
+.name{font-weight:700}
+.date{color:var(--mute);font-size:13px;margin:2px 0 8px}
+.time{font-size:23px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
+.card button{font-size:12px;padding:3px 8px;margin-top:8px}
+.d{display:inline-block;position:relative;overflow:hidden;vertical-align:bottom;line-height:1.3}
+.d span{display:block}
+.d .out{position:absolute;left:0;top:0}
+body{background:radial-gradient(circle at top,color-mix(in srgb,var(--accent) 18%,var(--bg)),var(--bg) 60%) fixed var(--bg)}
+h1{font-size:34px;text-align:center;background:linear-gradient(90deg,#e8590c,#d6336c,#7048e8);-webkit-background-clip:text;background-clip:text;color:transparent}
+main>p{text-align:center}
+.card{border-radius:18px;box-shadow:0 8px 24px #0000001a;border-top:4px solid var(--accent)}
+.card[data-c=Bengali]{--accent:#d6336c}.card[data-c=National]{--accent:#2b8a3e}.card[data-c=Global]{--accent:#1c7ed6}.card[data-c=Mine]{--accent:#7048e8}
+.card:first-child{grid-column:1/-1;text-align:center}
+.name{font-size:17px}
+.time{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
+.unit{background:color-mix(in srgb,var(--accent) 12%,var(--card));border-radius:12px;padding:8px 2px}
+.num{display:flex;justify-content:center}
+.unit small{display:block;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--mute)}
+.today{grid-column:1/-1}
+</style>
+<main>
+<h1>Occasion Countdown</h1>
+<p>Counts to midnight at the start of each day, on your device's clock. * = date depends on moon sighting and may shift.</p>
+<div class="row">
+<input id="search" placeholder="Search occasions" aria-label="Search occasions">
+<select id="filter" aria-label="Category"><option>All</option><option>Festival</option><option>Bengali</option><option>National</option><option>Global</option><option>Mine</option></select>
+</div>
+<div class="row">
+<input id="name" placeholder="Add birthday, exam, trip..." aria-label="Occasion name">
+<input id="date" type="date" aria-label="Occasion date">
+<label><input id="yearly" type="checkbox" style="min-width:0"> Every year</label>
+<button id="add">Add</button>
+</div>
+<div id="grid"></div>
+</main>
+<script>
+// Same date every year: [name, month, day, category]
+const fixed=[["New Year's Day",1,1,"Global"],["Valentine's Day",2,14,"Global"],["Women's Day",3,8,"Global"],["April Fools' Day",4,1,"Global"],["Earth Day",4,22,"Global"],["Labour Day",5,1,"National"],["Environment Day",6,5,"Global"],["Yoga Day",6,21,"Global"],["India Independence Day 🇮🇳",8,15,"National"],["Teachers' Day",9,5,"National"],["Gandhi Jayanti",10,2,"National"],["Halloween",10,31,"Global"],["Children's Day",11,14,"National"],["Christmas",12,25,"Festival"],["New Year's Eve",12,31,"Global"],["Republic Day",1,26,"National"],["Netaji Jayanti",1,23,"Bengali"],["Ambedkar Jayanti",4,14,"National"]];
+// Nth Sunday or Thursday: [name, month, weekday, nth]
+const nth=[["Mother's Day",5,0,2],["Father's Day",6,0,3],["Friendship Day",8,0,1],["Thanksgiving (US)",11,4,4]];
+// 2027 movable dates (MM-DD)
+const movable=[["Lohri","01-14"],["Makar Sankranti / Pongal","01-15"],["Chinese New Year","02-06","Global"],["Ramadan begins*","02-08"],["Vasant Panchami","02-11"],["Maha Shivaratri","03-06"],["Eid al-Fitr*","03-10"],["Holi","03-22"],["Good Friday","03-26"],["Easter","03-28"],["Ugadi / Gudi Padwa","04-07"],["Ram Navami","04-15"],["Mahavir Jayanti","04-19"],["Hanuman Jayanti","04-20"],["Akshaya Tritiya","05-09"],["Eid al-Adha*","05-17"],["Buddha Purnima","05-20"],["Muharram*","06-16"],["Raksha Bandhan","08-17"],["Janmashtami","08-25"],["Ganesh Chaturthi","09-04"],["Onam","09-12"],["Navratri begins","09-30"],["Karwa Chauth","10-18"],["Dhanteras","10-27"],["Diwali","10-29"],["Chhath Puja","11-04"],["Guru Nanak Jayanti","11-14"],["Guru Gobind Singh Jayanti","01-15"],["Shivaji Jayanti","02-19"],["Guru Ravidas Jayanti","02-20"],["Cheti Chand","04-07"],["Baisakhi","04-14"],["Vishu / Puthandu (Tamil New Year)","04-14"],["Bohag Bihu","04-15"],["Ganga Dussehra","06-13"],["Guru Purnima","07-18"],["Hariyali Teej","08-04"],["Nag Panchami","08-06"],["Milad-un-Nabi*","08-15"],["Parsi New Year","08-15"],["Hartalika Teej","09-03"],["Anant Chaturdashi","09-14"],["Sharad Purnima","10-14"],["Valmiki Jayanti","10-15"],["Govardhan Puja","10-30"],["Guru Tegh Bahadur Martyrdom Day","11-24"],["Saraswati Puja","02-11","Bengali"],["Dol Jatra","03-22","Bengali"],["Poila Boishakh","04-15","Bengali"],["Rabindra Jayanti","05-09","Bengali"],["Jamai Sasthi","06-10","Bengali"],["Rath Yatra","07-05","Bengali"],["Vishwakarma Puja","09-17","Bengali"],["Mahalaya","09-29","Bengali"],["Durga Puja: Shashthi","10-05","Bengali"],["Durga Puja: Saptami","10-06","Bengali"],["Durga Puja: Ashtami","10-07","Bengali"],["Durga Puja: Navami / Maha Navami","10-08","Bengali"],["Dussehra / Bijoya Dashami (Durga Puja)","10-09","Bengali"],["Kojagari Lakshmi Puja","10-14","Bengali"],["Kali Puja","10-28","Bengali"],["Bhai Dooj / Bhai Phonta","10-31","Bengali"],["Jagaddhatri Puja","11-07","Bengali"]];
+
+const $=id=>document.getElementById(id);
+let mine=[];
+try{mine=JSON.parse(localStorage.getItem("occasions"))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem("occasions",JSON.stringify(mine))}catch(e){}};
+
+function events(now){
+  const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  const next=make=>{let d=make(today.getFullYear());return d<today?make(today.getFullYear()+1):d};
+  const list=[];
+  fixed.forEach(([n,m,d,c])=>list.push({n,c,d:next(y=>new Date(y,m-1,d))}));
+  nth.forEach(([n,m,w,k])=>list.push({n,c:"Global",d:next(y=>new Date(y,m-1,1+(w-new Date(y,m-1,1).getDay()+7)%7+(k-1)*7))}));
+  movable.forEach(([n,s,c])=>{const [m,d]=s.split("-");list.push({n,c:c||"Festival",d:new Date(2027,m-1,d)})});
+  mine.forEach((o,i)=>{const [y,m,d]=o.date.split("-").map(Number);list.push({n:o.name,c:"Mine",i,d:o.yearly?next(yy=>new Date(yy,m-1,d)):new Date(y,m-1,d)})});
+  return list.filter(e=>e.d>=today).sort((a,b)=>a.d-b.d);
+}
+
+let shown=[],key="";
+function render(){
+  const q=$("search").value.toLowerCase(),f=$("filter").value;
+  shown=events(new Date()).filter(e=>(f==="All"||e.c===f||(f==="Festival"&&e.c==="Bengali"))&&e.n.toLowerCase().includes(q));
+  $("grid").replaceChildren(...shown.map(e=>{
+    const card=document.createElement("div");card.className="card";card.dataset.c=e.c;
+    const add=(cls,text)=>{const el=document.createElement("div");el.className=cls;el.textContent=text;card.append(el);return el};
+    add("name",e.n);
+    add("date",e.d.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"}));
+    e.el=add("time","");
+    if(e.c==="Mine"){const b=document.createElement("button");b.textContent="Remove";b.onclick=()=>{mine.splice(e.i,1);save();render()};card.append(b)}
+    return card;
+  }));
+  if(!shown.length)$("grid").textContent="No upcoming occasions match.";
+  key=new Date().toDateString();tick();
+}
+// Old character slides up and out while the new one follows from below
+function roll(el,text){
+  const chars=Array.from(text);
+  while(el.children.length>chars.length)el.lastChild.remove();
+  chars.forEach((c,i)=>{
+    let box=el.children[i];
+    if(!box){box=document.createElement("span");box.className="d";box.append(document.createElement("span"));el.append(box)}
+    const t=box.firstChild,v=c===" "?"\u00a0":c,old=box.dataset.v;
+    if(old===v)return;
+    box.dataset.v=v;t.textContent=v;
+    box.querySelectorAll(".out").forEach(x=>x.remove());
+    if(!old||!t.animate)return;
+    const out=document.createElement("span");out.className="out";out.textContent=old;box.append(out);
+    const o={duration:600,easing:"cubic-bezier(.45,0,.25,1)"};
+    t.animate([{transform:"translateY(100%)"},{transform:"translateY(0)"}],o);
+    out.animate([{transform:"translateY(0)"},{transform:"translateY(-100%)"}],{...o,fill:"forwards"}).onfinish=()=>out.remove();
+  });
+}
+function show(el,s){
+  if(s<=0){el.innerHTML='<div class="today">Today! 🎉</div>';return}
+  if(el.children.length!==4)el.innerHTML=["days","hrs","min","sec"].map(l=>`<div class="unit"><div class="num"></div><small>${l}</small></div>`).join("");
+  [Math.floor(s/86400),Math.floor(s/3600)%24,Math.floor(s/60)%60,s%60].forEach((v,i)=>roll(el.children[i].firstChild,String(v).padStart(2,"0")));
+}
+function tick(){
+  const now=new Date();
+  if(now.toDateString()!==key)return render();
+  shown.forEach(e=>{
+    let s=Math.floor((e.d-now)/1000);
+    show(e.el,s);
+  });
+}
+$("search").oninput=$("filter").onchange=render;
+$("add").onclick=()=>{
+  const name=$("name").value.trim(),date=$("date").value;
+  if(!name||!date)return alert("Enter a name and a date.");
+  mine.push({name,date,yearly:$("yearly").checked});save();
+  $("name").value=$("date").value="";render();
+};
+render();setInterval(tick,1000);
+</script>
+<style>
+.card{cursor:pointer}
+#party{position:fixed;inset:0;z-index:20;background:#070518;color:#fff;text-align:center;overflow:auto;padding:10vh 16px}
+#party canvas{position:fixed;inset:0;pointer-events:none}
+#party>div{position:relative}
+#party h2{font-size:clamp(28px,8vw,56px);color:#ffd166;text-shadow:0 0 24px #ff7b00;margin:0 0 18px}
+#ptime{font-size:clamp(28px,9vw,70px);font-weight:800;font-variant-numeric:tabular-nums}
+#party input,#party button{font:inherit;padding:10px 14px;border-radius:10px;border:0;margin:4px;background:#fff;color:#111}
+#party button{background:#ffd166;font-weight:700}
+#party #pclose{position:fixed;z-index:2;left:12px;top:calc(12px + env(safe-area-inset-top,0px))}
+#pmsg{word-break:break-all;color:#c9c3ee}
+</style>
+<div id="party" hidden><canvas></canvas><button id="pclose">← Back</button><div>
+<h2 id="ptitle"></h2><div id="ptime"></div><p>Tap anywhere for more ✨</p>
+<input id="pname" placeholder="Friend's name" aria-label="Friend's name"><button id="pcopy">Copy wish link</button><p id="pmsg"></p>
+</div></div>
+<script>
+(()=>{
+const box=$("party"),cv=box.querySelector("canvas"),x=cv.getContext("2d");
+let occ=null,to="",parts=[],n=0;
+const themes=[
+[/Holi|Dol/,"","splash"],
+[/Diwali|Kali|Dhanteras/,"🪔✨","fire"],
+[/Durga|Dussehra|Mahalaya|Navratri|Navami/,"🌺🌼🪷","fall"],
+[/Christmas/,"❄️🎄🎁","fall"],
+[/Eid|Ramadan|Milad|Muharram/,"🌙⭐","rise"],
+[/Independence|Republic/,"","fire",[30,0,120]],
+[/Valentine|Karwa|Teej/,"❤️💕🌹","rise"],
+[/Sankranti|Pongal/,"🪁🌾","rise"],
+[/Lohri|Holika/,"🔥✨","rise"],
+[/Ganesh|Anant/,"🌺🥟","fall"],
+[/Janmashtami/,"🦚🪈🧈","fall"],
+[/Raksha|Bhai|Friendship/,"🎀💝","rise"],
+[/Saraswati|Vasant|Teacher/,"📚🌼🪷","fall"],
+[/Halloween/,"🎃👻🦇","rise"],
+[/Earth|Environment/,"🌱🌍🍃","fall"]];
+let theme=[null,"","fire"];
+function burst(px,py){
+  const [,icons,move,hues]=theme,h=hues?hues[Math.floor(Math.random()*3)]:Math.random()*360;
+  if(icons){const list=icons.match(/\p{Extended_Pictographic}\uFE0F?/gu);
+    for(let i=0;i<14;i++)parts.push({x:move==="fall"?Math.random()*cv.width:px+(Math.random()-.5)*220,y:move==="fall"?-20-Math.random()*150:py+(Math.random()-.5)*80,vx:(Math.random()-.5)*1.5,vy:move==="fall"?1+Math.random()*2:-1-Math.random()*2,life:2.5,g:0,c:list[Math.floor(Math.random()*list.length)]});
+    if(move!=="fire")return}
+  if(move==="splash"){for(let i=0;i<120;i++){const a=Math.random()*6.283,r=Math.random()*9;parts.push({x:px,y:py,vx:Math.cos(a)*r,vy:Math.sin(a)*r,life:1.6,g:0,drag:.9,size:4+Math.random()*12,h:h+Math.random()*30})}return}
+for(let i=0;i<70;i++){const a=Math.random()*6.283,s=Math.random()*5+1;parts.push({x:px,y:py,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:1,h:hues?h:h+Math.random()*40})}}
+function frame(){
+  if(box.hidden)return;
+  x.clearRect(0,0,cv.width,cv.height);
+  if(++n%40===0)burst(Math.random()*cv.width,Math.random()*cv.height*.6);
+  parts=parts.filter(p=>p.life>0);
+  parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=p.g??.05;p.vx*=p.drag||.99;if(p.drag)p.vy*=p.drag;p.life-=.013;
+    x.globalAlpha=Math.max(0,Math.min(1,p.life));
+    if(p.c){x.font="26px sans-serif";x.fillText(p.c,p.x,p.y)}
+    else{x.fillStyle=`hsl(${p.h},100%,${p.h===0&&theme[3]?95:60}%)`;x.beginPath();x.arc(p.x,p.y,(p.size||3)/2,0,6.3);x.fill()}});
+  x.globalAlpha=1;
+  if(/Independence|Republic/.test(occ.n))tiranga();
+  requestAnimationFrame(frame);
+}
+// Waving Tiranga (3:2, 24-spoke Ashoka Chakra), drawn on top so nothing covers it
+const flag=document.createElement("canvas");flag.width=600;flag.height=400;
+{const f=flag.getContext("2d");["#FF9933","#FFFFFF","#138808"].forEach((c,i)=>{f.fillStyle=c;f.fillRect(0,i*400/3,600,400/3+1)});
+  f.strokeStyle=f.fillStyle="#000080";f.translate(300,200);f.lineWidth=6;f.beginPath();f.arc(0,0,58,0,6.284);f.stroke();
+  f.beginPath();f.arc(0,0,11,0,6.284);f.fill();f.lineWidth=3;
+  for(let i=0;i<24;i++){f.beginPath();f.moveTo(0,0);f.lineTo(58*Math.cos(i*Math.PI/12),58*Math.sin(i*Math.PI/12));f.stroke()}}
+function tiranga(){
+  const w=Math.min(300,cv.width*.75,cv.height*.4),h=w*2/3,left=(cv.width-w)/2,top=cv.height-h-40,t=Date.now()/300;
+  x.fillStyle="#c9a227";x.fillRect(left-6,top-14,6,h+54);
+  for(let i=0;i<w;i+=2)x.drawImage(flag,i*600/w,0,1200/w,400,left+i,top+Math.sin(i/35-t)*9*(i/w),2.6,h);
+}
+function update(){
+  if(box.hidden)return;
+  const s=Math.ceil((occ.d-new Date())/1000),name=occ.n.replace("*","");
+  $("ptitle").textContent=s>0?(to?to+", ":"")+name+" is coming!":"Happy "+name+(to?", "+to:"")+"! 🎉";
+  $("ptime").textContent=s>0?`${Math.floor(s/86400)}d ${Math.floor(s/3600)%24}h ${Math.floor(s/60)%60}m ${s%60}s`:"";
+}
+function open(name,friend){
+  occ=events(new Date()).find(e=>e.n===name);if(!occ)return;
+  to=friend||"";theme=themes.find(t=>t[0].test(name))||[null,"","fire"];box.hidden=false;cv.width=innerWidth;cv.height=innerHeight;parts=[];$("pmsg").textContent="";
+  update();burst(innerWidth/2,innerHeight*.6);frame();
+  try{history.pushState({party:1},"")}catch(e){}
+}
+$("grid").addEventListener("click",e=>{const c=e.target.closest(".card");if(c&&!e.target.closest("button"))open(c.querySelector(".name").textContent)});
+box.onpointerdown=e=>{if(!e.target.closest("input,button"))burst(e.clientX,e.clientY)};
+// Back button on screen and the phone's own back button
+function close(){box.hidden=true;try{if(location.search)history.replaceState(history.state,"",location.pathname)}catch(e){}}
+$("pclose").onclick=()=>{if(history.state&&history.state.party)history.back();close()};
+addEventListener("popstate",close);
+$("pcopy").onclick=()=>{
+  const u=location.href.split("?")[0]+"?e="+encodeURIComponent(occ.n)+"&to="+encodeURIComponent($("pname").value.trim());
+  const show=()=>$("pmsg").textContent=u;
+  navigator.clipboard?navigator.clipboard.writeText(u).then(()=>$("pmsg").textContent="Link copied!",show):show();
+};
+setInterval(update,250);
+const q=new URLSearchParams(location.search);if(q.get("e"))open(q.get("e"),q.get("to"));
+})();
+</script>
